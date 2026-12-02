@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Uber Ride Analytics — Interactive Dashboard (Delhi NCR 2024)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <link rel="stylesheet" href="css/style.css" />
+  <script defer src="js/data.js"></script>
+  <script defer src="js/analytics.js"></script>
+  <script defer src="js/charts.js"></script>
+  <script defer src="js/csv.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div id="tooltip" class="chart-tooltip bg-[var(--card)] border border-[var(--border)] rounded-lg px-3 py-2 shadow-lg text-xs text-[var(--foreground)]"></div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-40 bg-[var(--background)]/95 backdrop-blur border-b border-[var(--border)]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-bold text-sm shrink-0">
+            UR
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-base sm:text-lg font-semibold tracking-tight text-[var(--foreground)]">
+                Uber Ride Analytics Dashboard
+              </h1>
+              <span id="dataset-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--card-border)]">
+                Delhi NCR 2024 • 150,000 Baseline
+              </span>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+              Interactive booking performance, cancellation diagnostics, operational telemetry &amp; revenue explorer
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-theme" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] hover:bg-[var(--secondary)] border border-[var(--border)] text-[var(--foreground)] transition-colors">
+            Light Theme
+          </button>
+          <label class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] hover:bg-[var(--secondary)] border border-[var(--border)] text-[var(--foreground)] transition-colors">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <span>Load CSV</span>
+            <input id="csv-upload" type="file" accept=".csv,text/csv" class="hidden" />
+          </label>
+          <button id="btn-baseline" type="button" class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] hover:bg-[var(--secondary)] border border-[var(--border)] text-[var(--foreground)] transition-colors">
+            Restore 150k Baseline
+          </button>
+          <button id="btn-export" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] hover:bg-[var(--secondary)] border border-[var(--border)] text-[var(--foreground)] transition-colors">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span>Export CSV</span>
+          </button>
+          <button id="btn-reset" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity">
+            Reset Filters
+          </button>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs + Active Filter Summary -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <nav class="flex flex-wrap items-center gap-1 bg-[var(--card)] p-1 rounded-lg border border-[var(--border)]" role="tablist">
+          <button data-tab="overview" class="tab-btn px-3 py-1.5 rounded-md text-xs font-medium transition-colors" role="tab">Overview</button>
+          <button data-tab="cancellations" class="tab-btn px-3 py-1.5 rounded-md text-xs font-medium transition-colors" role="tab">Cancellations &amp; Friction</button>
+          <button data-tab="operations" class="tab-btn px-3 py-1.5 rounded-md text-xs font-medium transition-colors" role="tab">Operations &amp; Revenue</button>
+          <button data-tab="locations" class="tab-btn px-3 py-1.5 rounded-md text-xs font-medium transition-colors" role="tab">Locations &amp; Explorer</button>
+        </nav>
+        <div id="active-filter-summary" class="text-xs text-[var(--muted-foreground)] tabular-nums"></div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+    <!-- Global Filter Bar -->
+    <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div>
+          <label for="filter-quarter" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Period / Quarter</label>
+          <select id="filter-quarter" class="w-full rounded-lg bg-[var(--background)] border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
+            <option value="ALL">Full Year 2024 (Jan – Dec)</option>
+            <option value="Q1">Q1 (Jan – Mar)</option>
+            <option value="Q2">Q2 (Apr – Jun)</option>
+            <option value="Q3">Q3 (Jul – Sep)</option>
+            <option value="Q4">Q4 (Oct – Dec)</option>
+          </select>
+        </div>
+        <div>
+          <label for="filter-month" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Month</label>
+          <select id="filter-month" class="w-full rounded-lg bg-[var(--background)] border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
+            <option value="ALL">All Months</option>
+          </select>
+        </div>
+        <div>
+          <label for="filter-vehicle" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Vehicle Type</label>
+          <select id="filter-vehicle" class="w-full rounded-lg bg-[var(--background)] border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
+            <option value="ALL">All Vehicle Types</option>
+          </select>
+        </div>
+        <div>
+          <label for="filter-status" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Booking Status</label>
+          <select id="filter-status" class="w-full rounded-lg bg-[var(--background)] border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
+            <option value="ALL">All Booking Statuses</option>
+          </select>
+        </div>
+        <div>
+          <label for="filter-payment" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Payment Method</label>
+          <select id="filter-payment" class="w-full rounded-lg bg-[var(--background)] border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
+            <option value="ALL">All Payment Methods</option>
+          </select>
+        </div>
+      </div>
+      <div class="mt-3 pt-2.5 border-t border-[var(--card-border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+        <span>Tip: Click any status slice, vehicle bar, or payment segment in the charts to toggle cross-filtering.</span>
+        <span id="mode-note" class="tabular-nums"></span>
+      </div>
+    </section>
+
+    <!-- Top KPI Strip -->
+    <section id="kpi-strip" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3"></section>
+
+    <!-- TAB 1: OVERVIEW -->
+    <section id="tab-overview" class="tab-panel active space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="text-sm font-semibold text-[var(--foreground)]">Monthly Booking &amp; Value Trajectory</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">Peak demand in July; lowest volume in February (2024)</p>
+            </div>
+            <div class="inline-flex rounded-lg bg-[var(--background)] p-0.5 border border-[var(--border)]">
+              <button id="trend-mode-bookings" type="button" class="px-2.5 py-1 rounded-md text-xs font-medium transition-colors">Bookings</button>
+              <button id="trend-mode-value" type="button" class="px-2.5 py-1 rounded-md text-xs font-medium transition-colors">Ride Value (₹)</button>
+            </div>
+          </div>
+          <div id="chart-monthly-trend" class="w-full overflow-hidden"></div>
+        </div>
+
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-col">
+          <div class="mb-3">
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">Booking Outcome Split</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Click a segment to filter by status</p>
+          </div>
+          <div id="chart-status-donut" class="flex-1 flex flex-col justify-between gap-3"></div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="text-sm font-semibold text-[var(--foreground)]">Demand by Vehicle Category</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">Ranked booking volume &amp; completion rate (click to filter)</p>
+            </div>
+          </div>
+          <div id="chart-vehicle-bars" class="space-y-2.5"></div>
+        </div>
+
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="text-sm font-semibold text-[var(--foreground)]">24-Hour Demand Curve</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">Evening peak at 18:00; pre-dawn trough at 04:00</p>
+            </div>
+            <span class="text-xs px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] tabular-nums">
+              Peak: 18:00 • Low: 04:00
+            </span>
+          </div>
+          <div class="relative w-full h-60">
+            <canvas id="canvas-hourly" class="w-full h-full block"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: CANCELLATIONS & FRICTION -->
+    <section id="tab-cancellations" class="tab-panel space-y-5">
+      <div id="cancel-kpi-strip" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div class="mb-3">
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">Customer Cancellation Reasons</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Recorded reasons across customer-cancelled bookings</p>
+          </div>
+          <div id="chart-cust-reasons" class="space-y-3"></div>
+        </div>
+
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div class="mb-3">
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">Driver Cancellation Reasons</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Recorded labels across driver-cancelled bookings (descriptive only)</p>
+          </div>
+          <div id="chart-drv-reasons" class="space-y-3"></div>
+        </div>
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+        <div class="mb-3">
+          <h2 class="text-sm font-semibold text-[var(--foreground)]">Vehicle Friction &amp; Outcome Matrix</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Completion vs Driver Cancel vs Customer Cancel vs No Driver Found vs Incomplete</p>
+        </div>
+        <div id="table-vehicle-friction" class="overflow-x-auto custom-scroll"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: OPERATIONS & REVENUE -->
+    <section id="tab-operations" class="tab-panel space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-col">
+          <div class="mb-3">
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">Payment Method Mix</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Recorded across Completed &amp; Incomplete rides (click to filter)</p>
+          </div>
+          <div id="chart-payment-donut" class="flex-1 flex flex-col justify-between gap-3"></div>
+        </div>
+
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-col">
+          <div class="mb-3">
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">Ride Distance Distribution</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Mean 24.64 • Median 23.72 (range 1 – 50)</p>
+          </div>
+          <div class="relative w-full h-56">
+            <canvas id="canvas-distance" class="w-full h-full block"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-col">
+          <div class="mb-3">
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">Booking Value Distribution (₹)</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Mean ₹508.30 • Median ₹414 (₹50 – ₹4,277)</p>
+          </div>
+          <div class="relative w-full h-56">
+            <canvas id="canvas-value" class="w-full h-full block"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">Numerical Telemetry Summary</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Non-null counts preserved without zero-imputation; units for Distance, VTAT &amp; CTAT as recorded</p>
+          </div>
+        </div>
+        <div id="table-numerical-stats" class="overflow-x-auto custom-scroll"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: LOCATIONS & EXPLORER -->
+    <section id="tab-locations" class="tab-panel space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="text-sm font-semibold text-[var(--foreground)]">Top Pickup Hotspots</h2>
+              <p id="pickup-subtitle" class="text-xs text-[var(--muted-foreground)]">Verified Delhi NCR leaders from 150,000-record analysis</p>
+            </div>
+          </div>
+          <div id="chart-pickup-locations" class="space-y-2.5"></div>
+        </div>
+
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="text-sm font-semibold text-[var(--foreground)]">Top Drop Destinations</h2>
+              <p id="drop-subtitle" class="text-xs text-[var(--muted-foreground)]">Verified Delhi NCR leaders from 150,000-record analysis</p>
+            </div>
+          </div>
+          <div id="chart-drop-locations" class="space-y-2.5"></div>
+        </div>
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">Interactive Data Explorer</h2>
+            <p id="explorer-subtitle" class="text-xs text-[var(--muted-foreground)]">Search, sort, and export filtered analytical cohorts</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <div id="explorer-view-toggle" class="hidden inline-flex rounded-lg bg-[var(--background)] p-0.5 border border-[var(--border)]">
+              <button id="exp-mode-cohorts" type="button" class="px-2.5 py-1 rounded-md text-xs font-medium">Cohorts</button>
+              <button id="exp-mode-rows" type="button" class="px-2.5 py-1 rounded-md text-xs font-medium">Raw CSV Rows</button>
+            </div>
+            <input id="explorer-search" type="search" placeholder="Search month, vehicle, status, location..." class="w-60 rounded-lg bg-[var(--background)] border border-[var(--border)] px-3 py-1.5 text-xs text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+        </div>
+        <div id="explorer-table-wrap" class="overflow-x-auto custom-scroll"></div>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--card-border)] text-xs text-[var(--muted-foreground)]">
+          <span id="explorer-page-info" class="tabular-nums"></span>
+          <div class="flex items-center gap-2">
+            <button id="exp-prev" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs disabled:opacity-40">Previous</button>
+            <button id="exp-next" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs disabled:opacity-40">Next</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="pt-2 pb-4 border-t border-[var(--card-border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+      <span>Scope: Descriptive analytics of 2024 Delhi NCR ride-booking records (150,000 rows). Cancellation KPI = Driver + Customer cancelled (25.00%).</span>
+      <span>Completed Ride Value sums Booking Value across Completed rides only.</span>
+    </footer>
+  </main>
+</body>
+</html>
